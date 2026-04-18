@@ -1,0 +1,29 @@
+site_name: 相关课程 Python高级程序设计 嵌入式人工智能应用
+
+theme:
+  name: material
+  language: zh
+  features:
+    - content.code.copy
+    - content.code.select
+
+markdown_extensions:
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.inlinehilite
+
+plugins:
+  - search
+
+nav:
+  - 0-首页: index.md
+  - 1-认识Thonny:         unit_01/index.md
+  - 2-开发板和硬件资源:   unit_02/index.md
+  - 3-LED点灯_软延迟:     unit_03/index.md
+  - 4-LED点灯_定时器:     unit_04/index.md
+  - 5-LED点灯_PWM呼吸灯:  unit_05/index.md
