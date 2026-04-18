@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PWM 模拟器 - ESP32 MicroPython</title>
+    <style>
+        :root {
+            --bg-color: #1a1a1a;
+            --card-bg: #2d2d2d;
+            --text-color: #e0e0e0;
+            --accent-color: #00ff00;
+            --led-off: #330000;
+            --led-on: #ff3333;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        h1 {
+            color: var(--accent-color);
+            text-shadow: 0 0 10px rgba(0, 255, 0, 0.3);
+        }
+
+        .container {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            max-width: 1000px;
+            width: 100%;
+            justify-content: center;
+        }
+
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            flex: 1;
+            min-width: 300px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* LED 部分 */
+        .led-container {
+            margin: 20px 0;
+            position: relative;
+            width: 150px;
+            height: 150px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        .led {
+            width: 80px;
+            height: 80px;
+            border-radius: 50%;
+            background-color: var(--led-off);
+            transition: background-color 0.1s, box-shadow 0.1s;
+            position: relative;
+            z-index: 2;
+        }
+
+        .led::after {
+            content: '';
+            position: absolute;
+            top: 15%;
+            left: 20%;
+            width: 25%;
+            height: 25%;
+            background: rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+            filter: blur(2px);
+        }
+
+        .led-glow {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: radial-gradient(circle, rgba(255,0,0,0.8) 0%, rgba(255,0,0,0) 70%);
+            opacity: 0;
+            transition: opacity 0.1s;
+            z-index: 1;
+        }
+
+        /* 波形图部分 */
+        canvas {
+            background-color: #000;
+            border-radius: 8px;
+            border: 1px solid #444;
+            margin-top: 10px;
+        }
+
+        /* 控制部分 */
+        .controls {
+            width: 100%;
+            text-align: center;
+        }
+
+        input[type=range] {
+            width: 100%;
+            margin: 15px 0;
+            cursor: pointer;
+        }
+
+        input[type=range]:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+
+        .value-display {
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: var(--accent-color);
+            margin: 10px 0;
+        }
+
+        .code-block {
+            background-color: #111;
+            padding: 15px;
+            border-radius: 8px;
+            font-family: 'Consolas', monospace;
+            font-size: 0.9rem;
+            width: 100%;
+            box-sizing: border-box;
+            text-align: left;
+            color: #d4d4d4;
+            border-left: 4px solid var(--accent-color);
+        }
+
+        .keyword { color: #569cd6; }
+        .function { color: #dcdcaa; }
+        .number { color: #b5cea8; }
+        .string { color: #ce9178; }
+        .comment { color: #6a9955; }
+
+        .description {
+            font-size: 0.9rem;
+            color: #aaa;
+            margin-top: 5px;
+        }
+
+        /* 按钮样式 */
+        .button-group {
+            display: flex;
+            gap: 10px;
+            margin: 15px 0;
+            justify-content: center;
+        }
+
+        .btn {
+            padding: 8px 16px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: all 0.2s;
+            font-size: 0.9rem;
+        }
+
+        .btn-auto {
+            background-color: #00ff00;
+            color: #000;
+        }
+
+        .btn-auto:hover:not(:disabled) {
+            background-color: #00cc00;
+        }
+
+        .btn-stop {
+            background-color: #ff3333;
+            color: #fff;
+        }
+
+        .btn-stop:hover:not(:disabled) {
+            background-color: #cc0000;
+        }
+
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: not-allowed;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>PWM (脉冲宽度调制) 模拟器</h1>
+    <p class="description">拖动滑块改变占空比，观察 LED 亮度和波形变化</p>
+
+    <div class="container">
+        <!-- 左侧：可视化 -->
+        <div class="card">
+            <h3>LED 效果模拟</h3>
+            <div class="led-container">
+                <div class="led-glow" id="ledGlow"></div>
+                <div class="led" id="led"></div>
+            </div>
+            
+            <h3>信号波形 (PWM)</h3>
+            <canvas id="waveform" width="300" height="100"></canvas>
+            <p class="description">高电平时间占比 = 占空比</p>
+        </div>
+
+        <!-- 右侧：控制与代码 -->
+        <div class="card">
+            <h3>控制面板</h3>
+            <div class="controls">
+                <label for="pwmSlider">PWM Duty (0 - 1023)</label>
+                <input type="range" id="pwmSlider" min="0" max="1023" value="0">
+                
+                <div class="button-group">
+                    <button id="autoBtn" class="btn btn-auto">Auto (呼吸)</button>
+                    <button id="stopBtn" class="btn btn-stop" disabled>Stop</button>
+                </div>
+
+                <div class="value-display">
+                    Duty: <span id="dutyValue">0</span> / 1023 
+                    (<span id="percentValue">0</span>%)
+                </div>
+            </div>
+
+            <h3>对应 MicroPython 代码</h3>
+            <div class="code-block" id="codeBlock">
+                <span class="keyword">from</span> machine <span class="keyword">import</span> Pin, PWM<br>
+                <br>
+                led = Pin(<span class="number">2</span>, Pin.OUT)<br>
+                pwm = PWM(led)<br>
+                pwm.freq(<span class="number">1000</span>)<br>
+                <br>
+                <span class="comment"># 设置占空比</span><br>
+                pwm.duty(<span class="number" id="codeDuty">0</span>)
+            </div>
+            <p class="description">代码中的 <code>pwm.duty()</code> 值随滑块变化</p>
+        </div>
+    </div>
+
+    <script>
+        const slider = document.getElementById('pwmSlider');
+        const led = document.getElementById('led');
+        const ledGlow = document.getElementById('ledGlow');
+        const dutyValue = document.getElementById('dutyValue');
+        const percentValue = document.getElementById('percentValue');
+        const codeDuty = document.getElementById('codeDuty');
+        const canvas = document.getElementById('waveform');
+        const ctx = canvas.getContext('2d');
+
+        // Auto/Stop 逻辑变量
+        const autoBtn = document.getElementById('autoBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        let isAutoMode = false;
+        let autoInterval = null;
+        let autoDirection = 1; // 1: 增加，-1: 减少
+        const autoStep = 5;    // 每次变化的步长
+        const autoSpeed = 30;  // 更新间隔 (ms)
+
+        function startAuto() {
+            if (isAutoMode) return;
+            isAutoMode = true;
+            slider.disabled = true;
+            autoBtn.disabled = true;
+            stopBtn.disabled = false;
+            
+            // 根据当前值决定方向
+            if (parseInt(slider.value) >= 1023) {
+                autoDirection = -1;
+            } else {
+                autoDirection = 1;
+            }
+
+            autoInterval = setInterval(() => {
+                let currentDuty = parseInt(slider.value);
+                currentDuty += autoDirection * autoStep;
+                
+                if (currentDuty >= 1023) {
+                    currentDuty = 1023;
+                    autoDirection = -1; // 到达顶部，开始减少
+                } else if (currentDuty <= 0) {
+                    currentDuty = 0;
+                    autoDirection = 1; // 到达底部，开始增加
+                }
+                
+                slider.value = currentDuty;
+                updatePWM();
+            }, autoSpeed);
+        }
+
+        function stopAuto() {
+            if (!isAutoMode) return;
+            isAutoMode = false;
+            clearInterval(autoInterval);
+            slider.disabled = false;
+            autoBtn.disabled = false;
+            stopBtn.disabled = true;
+        }
+
+        function updatePWM() {
+            const duty = parseInt(slider.value);
+            const percent = (duty / 1023 * 100).toFixed(1);
+
+            // 更新数值显示
+            dutyValue.textContent = duty;
+            percentValue.textContent = percent;
+            codeDuty.textContent = duty;
+
+            // 更新 LED 视觉效果
+            const opacity = 0.1 + (duty / 1023) * 0.9;
+            const glowOpacity = (duty / 1023);
+            
+            const r = 51 + (255 - 51) * (duty / 1023);
+            const g = 0 + (51 - 0) * (duty / 1023);
+            const b = 0 + (51 - 0) * (duty / 1023);
+
+            led.style.backgroundColor = `rgb(${r}, ${g}, ${b})`;
+            led.style.boxShadow = `0 0 ${duty/10}px rgba(255, 50, 50, ${opacity})`;
+            ledGlow.style.opacity = glowOpacity;
+
+            // 绘制波形
+            drawWaveform(duty / 1023);
+        }
+
+        function drawWaveform(dutyCycle) {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.strokeStyle = '#00ff00';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+
+            const height = canvas.height;
+            const width = canvas.width;
+            const highY = 20;
+            const lowY = height - 20;
+            
+            const cycles = 3;
+            const cycleWidth = width / cycles;
+            
+            for (let i = 0; i < cycles; i++) {
+                const startX = i * cycleWidth;
+                const highWidth = cycleWidth * dutyCycle;
+                const lowWidth = cycleWidth * (1 - dutyCycle);
+
+                ctx.moveTo(startX, lowY);
+                ctx.lineTo(startX, highY);
+                ctx.lineTo(startX + highWidth, highY);
+                ctx.lineTo(startX + highWidth, lowY);
+                ctx.lineTo(startX + cycleWidth, lowY);
+            }
+            
+            ctx.stroke();
+
+            ctx.strokeStyle = '#444';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([5, 5]);
+            
+            ctx.beginPath();
+            ctx.moveTo(0, highY);
+            ctx.lineTo(width, highY);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(0, lowY);
+            ctx.lineTo(width, lowY);
+            ctx.stroke();
+            
+            ctx.setLineDash([]);
+        }
+
+        // 事件绑定
+        slider.addEventListener('input', updatePWM);
+        autoBtn.addEventListener('click', startAuto);
+        stopBtn.addEventListener('click', stopAuto);
+        
+        // 初始化
+        updatePWM();
+    </script>
+</body>
+</html>
